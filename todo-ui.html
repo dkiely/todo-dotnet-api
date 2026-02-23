@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Todos</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:       #F5F0E8;
+      --surface:  #FDFAF4;
+      --ink:      #1A1612;
+      --muted:    #8C7E6A;
+      --accent:   #C84B2F;
+      --done:     #5A7A5A;
+      --border:   #DDD5C4;
+      --shadow:   0 2px 12px rgba(26,22,18,.08);
+    }
+
+    body {
+      font-family: 'DM Mono', monospace;
+      background: var(--bg);
+      color: var(--ink);
+      min-height: 100vh;
+      padding: 48px 24px 80px;
+    }
+
+    /* ── noise texture overlay ── */
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+      pointer-events: none; z-index: 0;
+    }
+
+    .wrap { max-width: 640px; margin: 0 auto; position: relative; z-index: 1; }
+
+    /* ── header ── */
+    header { margin-bottom: 40px; }
+    header h1 {
+      font-family: 'Instrument Serif', serif;
+      font-size: clamp(2.4rem, 6vw, 3.6rem);
+      font-weight: 400;
+      line-height: 1;
+      letter-spacing: -.02em;
+    }
+    header h1 em { font-style: italic; color: var(--accent); }
+    .subtitle {
+      font-size: .72rem;
+      color: var(--muted);
+      margin-top: 6px;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+    .api-badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: .68rem; letter-spacing: .06em;
+      background: var(--ink); color: var(--bg);
+      padding: 3px 10px; border-radius: 2px;
+      margin-top: 14px;
+    }
+    .api-dot { width:6px; height:6px; border-radius:50%; background:#5fcf7a; animation: pulse 2s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+    /* ── input form ── */
+    .form-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 20px;
+      margin-bottom: 32px;
+      box-shadow: var(--shadow);
+    }
+    .form-row { display: flex; gap: 10px; }
+    input[type=text], textarea {
+      font-family: 'DM Mono', monospace;
+      font-size: .82rem;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      padding: 10px 14px;
+      color: var(--ink);
+      width: 100%;
+      transition: border-color .15s;
+    }
+    input[type=text]:focus, textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+    textarea { resize: vertical; min-height: 64px; margin-top: 8px; }
+    .btn {
+      font-family: 'DM Mono', monospace;
+      font-size: .78rem;
+      font-weight: 500;
+      letter-spacing: .05em;
+      cursor: pointer;
+      border: none;
+      border-radius: 3px;
+      padding: 10px 20px;
+      transition: all .15s;
+      white-space: nowrap;
+    }
+    .btn-primary {
+      background: var(--accent); color: #fff;
+    }
+    .btn-primary:hover { background: #a83a21; }
+    .btn-ghost {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .btn-ghost:hover { border-color: var(--ink); color: var(--ink); }
+
+    /* ── filters ── */
+    .filters {
+      display: flex; gap: 6px; margin-bottom: 20px; flex-wrap: wrap;
+      align-items: center;
+    }
+    .filter-label { font-size: .68rem; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; margin-right: 4px; }
+    .filter-btn {
+      font-family: 'DM Mono', monospace;
+      font-size: .72rem; letter-spacing: .04em;
+      padding: 4px 12px;
+      border-radius: 2px;
+      border: 1px solid var(--border);
+      background: transparent; color: var(--muted);
+      cursor: pointer; transition: all .15s;
+    }
+    .filter-btn.active, .filter-btn:hover {
+      background: var(--ink); color: var(--bg); border-color: var(--ink);
+    }
+    .count { font-size:.7rem; color:var(--muted); margin-left:auto; }
+
+    /* ── todo list ── */
+    .todo-list { display: flex; flex-direction: column; gap: 8px; }
+
+    .todo-item {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 14px 16px;
+      display: flex; align-items: flex-start; gap: 12px;
+      box-shadow: var(--shadow);
+      transition: all .2s;
+      animation: slideIn .2s ease;
+    }
+    @keyframes slideIn {
+      from { opacity:0; transform:translateY(-6px); }
+      to   { opacity:1; transform:translateY(0); }
+    }
+    .todo-item:hover { border-color: #c4b89e; }
+    .todo-item.completed { opacity: .6; }
+    .todo-item.completed .todo-title { text-decoration: line-through; color: var(--muted); }
+
+    .check-btn {
+      width: 20px; height: 20px; flex-shrink: 0;
+      border: 1.5px solid var(--border);
+      border-radius: 2px; background: transparent;
+      cursor: pointer; display: flex; align-items: center; justify-content: center;
+      transition: all .15s; margin-top: 2px;
+    }
+    .check-btn:hover { border-color: var(--done); }
+    .check-btn.checked { background: var(--done); border-color: var(--done); }
+    .check-btn.checked::after {
+      content: '✓'; color:#fff; font-size:.7rem; font-weight:700;
+    }
+
+    .todo-body { flex: 1; min-width: 0; }
+    .todo-title { font-size: .85rem; font-weight: 500; line-height: 1.4; }
+    .todo-desc  { font-size: .75rem; color: var(--muted); margin-top: 3px; }
+    .todo-meta  { font-size: .65rem; color: var(--border); margin-top: 6px; letter-spacing:.03em; }
+
+    .todo-actions { display: flex; gap: 6px; flex-shrink: 0; }
+    .icon-btn {
+      width: 28px; height: 28px;
+      border: 1px solid transparent;
+      border-radius: 3px; background: transparent;
+      cursor: pointer; display: flex; align-items: center; justify-content: center;
+      font-size: .8rem; color: var(--muted);
+      transition: all .15s;
+    }
+    .icon-btn:hover { border-color: var(--border); color: var(--ink); }
+    .icon-btn.del:hover { border-color: var(--accent); color: var(--accent); }
+
+    /* ── edit modal ── */
+    .overlay {
+      position: fixed; inset: 0; background: rgba(26,22,18,.5);
+      display: flex; align-items: center; justify-content: center;
+      z-index: 100; backdrop-filter: blur(2px);
+      animation: fadeIn .15s ease;
+    }
+    @keyframes fadeIn { from{opacity:0} to{opacity:1} }
+    .modal {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 6px; padding: 28px; width: 100%; max-width: 460px;
+      box-shadow: 0 20px 60px rgba(0,0,0,.2);
+    }
+    .modal h2 {
+      font-family: 'Instrument Serif', serif;
+      font-size: 1.5rem; font-weight: 400;
+      margin-bottom: 20px;
+    }
+    .modal-actions { display:flex; gap:8px; justify-content:flex-end; margin-top:16px; }
+
+    /* ── empty state ── */
+    .empty {
+      text-align: center; padding: 60px 20px; color: var(--muted);
+    }
+    .empty-icon { font-size: 2rem; margin-bottom: 12px; opacity: .4; }
+    .empty p { font-size: .8rem; }
+
+    /* ── toast ── */
+    .toast {
+      position: fixed; bottom: 24px; right: 24px;
+      background: var(--ink); color: var(--bg);
+      font-size: .75rem; padding: 10px 18px; border-radius: 3px;
+      animation: toastIn .2s ease;
+      z-index: 200;
+    }
+    @keyframes toastIn { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:translateY(0)} }
+
+    /* ── error banner ── */
+    .error-banner {
+      background: #fde8e4; border: 1px solid var(--accent);
+      border-radius: 3px; padding: 10px 14px;
+      font-size: .78rem; color: var(--accent);
+      margin-bottom: 20px;
+    }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>My <em>Todos</em></h1>
+    <div class="subtitle">Personal task manager</div>
+    <div class="api-badge">
+      <span class="api-dot"></span>
+      <span id="api-url">http://localhost:5000</span>
+    </div>
+  </header>
+
+  <div id="error-banner" class="error-banner" style="display:none"></div>
+
+  <!-- Add form -->
+  <div class="form-card">
+    <div class="form-row">
+      <input type="text" id="new-title" placeholder="What needs to be done?" />
+      <button class="btn btn-primary" onclick="createTodo()">Add</button>
+    </div>
+    <textarea id="new-desc" placeholder="Description (optional)"></textarea>
+  </div>
+
+  <!-- Filters -->
+  <div class="filters">
+    <span class="filter-label">Show</span>
+    <button class="filter-btn active" data-filter="all"      onclick="setFilter('all',this)">All</button>
+    <button class="filter-btn"        data-filter="active"   onclick="setFilter('active',this)">Active</button>
+    <button class="filter-btn"        data-filter="completed" onclick="setFilter('completed',this)">Done</button>
+    <span class="count" id="count"></span>
+  </div>
+
+  <!-- List -->
+  <div class="todo-list" id="todo-list"></div>
+</div>
+
+<!-- Edit modal -->
+<div class="overlay" id="modal" style="display:none" onclick="closeModal(event)">
+  <div class="modal">
+    <h2>Edit Todo</h2>
+    <input type="text"  id="edit-title" placeholder="Title" />
+    <textarea id="edit-desc" placeholder="Description (optional)"></textarea>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="saveEdit()">Save</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const API = 'http://localhost:5000/api/todos';
+  let todos = [], filter = 'all', editingId = null;
+
+  // ── API helpers ─────────────────────────────────────────────────────────────
+  async function apiFetch(path = '', opts = {}) {
+    const res = await fetch(API + path, {
+      headers: { 'Content-Type': 'application/json' },
+      ...opts
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.status === 204 ? null : res.json();
+  }
+
+  // ── Load ────────────────────────────────────────────────────────────────────
+  async function load() {
+    try {
+      todos = await apiFetch();
+      hideError();
+      render();
+    } catch(e) {
+      showError('Cannot reach API at ' + API + '. Is dotnet run running?');
+    }
+  }
+
+  // ── Create ──────────────────────────────────────────────────────────────────
+  async function createTodo() {
+    const title = document.getElementById('new-title').value.trim();
+    const description = document.getElementById('new-desc').value.trim();
+    if (!title) { document.getElementById('new-title').focus(); return; }
+    try {
+      const created = await apiFetch('', { method:'POST', body: JSON.stringify({ title, description }) });
+      todos.unshift(created);
+      document.getElementById('new-title').value = '';
+      document.getElementById('new-desc').value = '';
+      render();
+      toast('Todo added');
+    } catch(e) { showError('Failed to create todo: ' + e.message); }
+  }
+
+  // ── Toggle complete ─────────────────────────────────────────────────────────
+  async function toggleComplete(id) {
+    const todo = todos.find(t => t.id === id);
+    if (!todo) return;
+    try {
+      const updated = await apiFetch(`/${id}`, {
+        method:'PUT',
+        body: JSON.stringify({ title: todo.title, description: todo.description, isCompleted: !todo.isCompleted })
+      });
+      Object.assign(todo, updated);
+      render();
+    } catch(e) { showError('Failed to update: ' + e.message); }
+  }
+
+  // ── Delete ──────────────────────────────────────────────────────────────────
+  async function deleteTodo(id) {
+    try {
+      await apiFetch(`/${id}`, { method:'DELETE' });
+      todos = todos.filter(t => t.id !== id);
+      render();
+      toast('Deleted');
+    } catch(e) { showError('Failed to delete: ' + e.message); }
+  }
+
+  // ── Edit modal ──────────────────────────────────────────────────────────────
+  function openEdit(id) {
+    const todo = todos.find(t => t.id === id);
+    if (!todo) return;
+    editingId = id;
+    document.getElementById('edit-title').value = todo.title;
+    document.getElementById('edit-desc').value = todo.description || '';
+    document.getElementById('modal').style.display = 'flex';
+    setTimeout(() => document.getElementById('edit-title').focus(), 50);
+  }
+  function closeModal(e) {
+    if (e && e.target !== document.getElementById('modal')) return;
+    document.getElementById('modal').style.display = 'none';
+    editingId = null;
+  }
+  async function saveEdit() {
+    const title = document.getElementById('edit-title').value.trim();
+    const description = document.getElementById('edit-desc').value.trim();
+    if (!title || !editingId) return;
+    const todo = todos.find(t => t.id === editingId);
+    try {
+      const updated = await apiFetch(`/${editingId}`, {
+        method:'PUT',
+        body: JSON.stringify({ title, description, isCompleted: todo.isCompleted })
+      });
+      Object.assign(todo, updated);
+      document.getElementById('modal').style.display = 'none';
+      editingId = null;
+      render();
+      toast('Saved');
+    } catch(e) { showError('Failed to save: ' + e.message); }
+  }
+
+  // ── Filter ──────────────────────────────────────────────────────────────────
+  function setFilter(f, btn) {
+    filter = f;
+    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    render();
+  }
+
+  // ── Render ──────────────────────────────────────────────────────────────────
+  function render() {
+    const visible = todos.filter(t => {
+      if (filter === 'active')    return !t.isCompleted;
+      if (filter === 'completed') return t.isCompleted;
+      return true;
+    });
+
+    const list = document.getElementById('todo-list');
+    const active = todos.filter(t => !t.isCompleted).length;
+    document.getElementById('count').textContent = `${active} remaining`;
+
+    if (visible.length === 0) {
+      list.innerHTML = `<div class="empty">
+        <div class="empty-icon">✦</div>
+        <p>${filter === 'completed' ? 'Nothing done yet.' : filter === 'active' ? 'All caught up!' : 'No todos yet. Add one above.'}</p>
+      </div>`;
+      return;
+    }
+
+    list.innerHTML = visible.map(t => `
+      <div class="todo-item ${t.isCompleted ? 'completed' : ''}" id="item-${t.id}">
+        <button class="check-btn ${t.isCompleted ? 'checked' : ''}" onclick="toggleComplete(${t.id})"></button>
+        <div class="todo-body">
+          <div class="todo-title">${esc(t.title)}</div>
+          ${t.description ? `<div class="todo-desc">${esc(t.description)}</div>` : ''}
+          <div class="todo-meta">#${t.id} · ${fmt(t.createdAt)}${t.completedAt ? ' · done ' + fmt(t.completedAt) : ''}</div>
+        </div>
+        <div class="todo-actions">
+          <button class="icon-btn" onclick="openEdit(${t.id})" title="Edit">✎</button>
+          <button class="icon-btn del" onclick="deleteTodo(${t.id})" title="Delete">✕</button>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  // ── Utilities ────────────────────────────────────────────────────────────────
+  function esc(s) {
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+  function fmt(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    return d.toLocaleDateString('en-IE', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
+  }
+  function toast(msg) {
+    const el = document.createElement('div');
+    el.className = 'toast'; el.textContent = msg;
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 2200);
+  }
+  function showError(msg) {
+    const b = document.getElementById('error-banner');
+    b.textContent = '⚠ ' + msg; b.style.display = 'block';
+  }
+  function hideError() {
+    document.getElementById('error-banner').style.display = 'none';
+  }
+
+  // Enter to submit
+  document.getElementById('new-title').addEventListener('keydown', e => { if(e.key==='Enter') createTodo(); });
+  document.getElementById('edit-title').addEventListener('keydown', e => { if(e.key==='Enter') saveEdit(); });
+  document.addEventListener('keydown', e => { if(e.key==='Escape') closeModal(); });
+
+  load();
+  setInterval(load, 10000); // poll every 10s
+</script>
+</body>
+</html>
